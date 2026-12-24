@@ -1,0 +1,49 @@
+name: jusnity-algorithm-confusion-lab
+
+services:
+  # 架空の発行元。鍵を起動時に作り、試験用トークンに署名する。ホストのポートは公開しない。
+  issuer:
+    build: ./issuer
+    volumes:
+      - signing_keys:/signing
+      - verify_keys:/verify
+    networks:
+      - backend
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=2).status==200 else 1)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # 資料 API。検証用の鍵だけを読み取り専用で受け取る（署名用の秘密鍵は渡さない）。
+  api:
+    build: ./api
+    volumes:
+      - verify_keys:/verify:ro
+    depends_on:
+      issuer:
+        condition: service_healthy
+    networks:
+      - edge
+      - backend
+    ports:
+      - "127.0.0.1:${LAB_PORT:-49460}:8000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  signing_keys:
+  verify_keys:
+
+networks:
+  edge:
+  backend:
+    internal: true
